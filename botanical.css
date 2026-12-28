@@ -54,3 +54,12 @@ dialog{max-height:88dvh;overflow:auto;overscroll-behavior:contain}
 .cloud button:disabled{opacity:.55}
 #cloudState{font-weight:600;color:#85402b}
 #menu.warn::after{content:"";width:7px;height:7px;border-radius:50%;background:#bd502b;position:absolute;transform:translate(10px,-8px)}
+.spaceList{display:grid;gap:10px}
+.spaceList .newSpace,.spaceList .spaceLink,.spaceList .closedLink{width:100%;border-radius:16px;background:#fffdf8;border:1px solid #ede2d5;box-shadow:0 3px 9px #7451280e}
+.spaceList .newSpace{background:#f6dfcd;color:#863e24;font-weight:600;min-height:50px;border-color:#ebcdb8}
+.spaceList .spaceLink>button:first-child,.spaceList .closedLink{justify-content:flex-start;text-align:left;min-height:65px;font-size:17px;padding:12px 10px 12px 15px}
+.spaceList span{overflow-wrap:anywhere}
+.spaceList small{margin-left:auto;color:#806e5d;background:#f7f0e6;padding:3px 9px;font-size:13px;border-radius:15px}
+.spaceList .closeSpace{width:46px;height:48px;margin-right:3px}
+.spaceList .closedLink{font-size:15px;padding-right:17px}
+@media(max-width:760px){#tabs button{min-width:0;white-space:nowrap;font-size:clamp(10.5px,3vw,12px)}}

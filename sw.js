@@ -1,7 +1,7 @@
-const prefix='little-by-little-shell-', version=prefix+'3'
+const prefix='little-by-little-shell-', version=prefix+'4'
 const shell=['./','./index.html','./app.js','./backup.js','./botanical.css','./grain.svg','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png']
 const paths=shell.map(p=>new URL(p,self.registration.scope).href)
-self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(c=>c.addAll(shell.map(p=>new Request(new URL(p+'?v=3',self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())))
+self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(c=>c.addAll(shell.map(p=>new Request(new URL(p+'?v=4',self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)
  await self.clients.claim()

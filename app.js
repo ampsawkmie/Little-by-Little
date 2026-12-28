@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),D=$('dialog'),Q=$('#quick'),L=$('section'),key='little-by-little-v1',day=86400000,now=Date.now(),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const paths={Focus:'M12 2l3 6.6 7.2.9-5.3 5 .13.8 1.17 6.4L12 18l-6.2 3.7 1.3-7.2-5.3-5L9 8.6Z',Inbox:'M2 13l4-9h12l4 9v7H2z M2 13h6l2 3h4l2-3h6',All:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',Someday:'M20 8a9 9 0 1 0 1 7M13 2q0 9 9 9Q13 11 13 2',Forgotten:'M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v6l4 2',Completed:'M21 10a9 9 0 1 1-5-6M8 11l4 4 10-11',Search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',Settings:'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',plus:'M5 12h14M12 5v14',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',more:'M4 12h.1M12 12h.1M20 12h.1',drag:'M9 6h.1M15 6h.1M9 12h.1M15 12h.1M9 18h.1M15 18h.1',note:'M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3',check:'M5 12l5 5 9-10'}
+const paths={Spaces:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',Focus:'M12 2l3 6.6 7.2.9-5.3 5 .13.8 1.17 6.4L12 18l-6.2 3.7 1.3-7.2-5.3-5L9 8.6Z',Inbox:'M2 13l4-9h12l4 9v7H2z M2 13h6l2 3h4l2-3h6',All:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',Someday:'M20 8a9 9 0 1 0 1 7M13 2q0 9 9 9Q13 11 13 2',Forgotten:'M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v6l4 2',Completed:'M21 10a9 9 0 1 1-5-6M8 11l4 4 10-11',Search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',Settings:'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',plus:'M5 12h14M12 5v14',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',more:'M4 12h.1M12 12h.1M20 12h.1',drag:'M9 6h.1M15 6h.1M9 12h.1M15 12h.1M9 18h.1M15 18h.1',note:'M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3',check:'M5 12l5 5 9-10'}
 const icon=(k,f=false)=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="'+(f?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(['more','drag'].includes(k)?3.3:1.7)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 const colors=['#d78362','#699985','#8f88bc','#c29a46','#6997bd'],uid=()=>crypto.randomUUID()
 let state=JSON.parse(localStorage.getItem(key)||'null')||{spaces:{w:'Work',l:'Life',r:'Research'},items:[],focus:[],days:30},view='Focus',query='',destination='Inbox',backup,timer
@@ -14,12 +14,12 @@ return all().filter(t=>v==='Search'?(t.title+' '+t.note).toLowerCase().includes(
 function go(v){view=v;destination=state.spaces[v]?v:'Inbox';document.body.classList.remove('open');D.close();render();window.scrollTo(0,0)}
 function tone(s){return colors[Object.keys(state.spaces).indexOf(s)%5]||'#9c968c'}
 function dot(s){return '<i class=dot style="--c:'+(colors[Object.keys(state.spaces).indexOf(s)%5]||'#9c968c')+'"></i>'}
-function nav(v){let n=list(v).length;return `<button class="${view===v?'active':''}" onclick="go('${v}')">${paths[v]?icon(v):dot(v)}<span>${esc(name(v))}</span><small>${n||''}</small></button>`}
+function nav(v){let n=list(v).length;return `<button class="${view===v?'active':''}" onclick="go('${v}')">${paths[v]?icon(v):dot(v)}<span>${esc(name(v))}</span><small>${n||(view==='Spaces'?0:'')}</small></button>`}
 function closedSpaces(){return Object.keys(state.spaces).filter(id=>state.closed?.[id]===true)}
 function spaceLinks(){
  const closed=closedSpaces()
  return Object.keys(state.spaces).filter(id=>!closed.includes(id)).map(id=>
- `<div class=spaceLink>${nav(id)}<button class=closeSpace title="Close ${esc(name(id))} in sidebar" aria-label="Close ${esc(name(id))} space" onclick="hideSpace('${id}')">×</button></div>`).join('')+
+ `<div class=spaceLink>${nav(id)}<button class=closeSpace title="Close ${esc(name(id))} in the list" aria-label="Close ${esc(name(id))} space" onclick="hideSpace('${id}')">×</button></div>`).join('')+
  (closed.length?`<button class=closedLink onclick="reopenBox()">Closed spaces <small>${closed.length}</small></button>`:'')
 }
 function hideSpace(id){
@@ -47,15 +47,22 @@ let arr=list(view);$('h1').textContent=name(view);$('.count').textContent=arr.le
 $('#brand').innerHTML=$('header').innerHTML
 $('#find').innerHTML=icon('Search')
 $('#menu').innerHTML=icon('more')
-$('#tabs').innerHTML=['Focus','Inbox','All','More'].map(v=>{
- const active=v===view||(v==='More'&&!['Focus','Inbox','All'].includes(view))
+const currentTab=state.spaces[view]?'Spaces':['Focus','Inbox','All','Spaces'].includes(view)?view:'More'
+$('#tabs').innerHTML=['Focus','Inbox','All','Spaces','More'].map(v=>{
+ const active=v===currentTab
  return `<button ${active?'aria-current="page"':''} onclick="${v==='More'?"document.body.classList.add('open')":"go('"+v+"')"}">${v==='Focus'?$('header svg').outerHTML:icon(v==='More'?'more':v)}${v==='All'?'All Tasks':v}</button>`
 }).join('')
 $('.capture').classList.toggle('secondary',['Completed','Forgotten','Search'].includes(view))
 $('#dest').innerHTML=(destination==='Inbox'?icon('Inbox'):dot(destination))+esc(name(destination))+icon('down')
-Q.placeholder=view==='Focus'?'Add to Focus…':'Add a task…'
+Q.placeholder=view==='Focus'?'Add to Focus…':view==='Spaces'&&destination==='Inbox'?'Add to Inbox…':'Add a task…'
 let last=''
 renderFoldControl(arr)
+if(view==='Spaces'){
+ const visible=Object.keys(state.spaces).filter(id=>!state.closed?.[id])
+ $('.count').textContent=visible.length
+ L.innerHTML=`<div class="spaceList"><button class="newSpace" onclick="spaceBox()">${icon('plus')}Add space</button>${spaceLinks()}${visible.length?'':'<p class="empty">Create a space to group related tasks.</p>'}</div>`
+ return
+}
 L.innerHTML=(state.spaces[view]?'<button onclick="spaceBox(view)">Edit space</button>':'')+(view==='Search'?'<p>Results for “'+esc(query)+'”</p>':'')+(view==='Forgotten'?'<p>Untouched for at least '+state.days+' days</p>':'')+(view==='Completed'?arr.sort((a,b)=>b.done-a.done):arr).map(t=>{let date=new Date(t.done||0).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'}),head=view==='Completed'&&date!==last?'<h3>'+date+'</h3>':'';last=date;return head+row(t)}).join('')+(!arr.length?'<div class=empty>'+({Focus:'Star any task or subtask to bring it here.',Completed:'Finished tasks will appear here.',Forgotten:'Nothing forgotten.',Search:'No matching tasks.',Someday:'Move a task here when you want to set it aside.'}[view]||'No tasks here yet.')+'</div>':'')}
 function row(t,child=false){
 let id=t.id,k=kids(t),n=k.filter(x=>x.done).length,s=space(t),on=pinned(t),fn=(f)=>f+"('"+id+"')"
@@ -77,7 +84,7 @@ function popup(html){D.innerHTML=html;if(!D.open)D.showModal()}
 D.onclick=e=>{if(e.target===D){let r=D.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)D.close()}}
 const opts=s=>['Inbox',...Object.keys(state.spaces)].map(x=>`<option value="${x}" ${x===s?'selected':''}>${esc(name(x))}</option>`).join('')
 $('#dest').onclick=()=>popup('<h2>Add to</h2><select onchange="destination=this.value;D.close();render();Q.focus()">'+opts(destination)+'</select><button onclick="D.close()">Done</button>')
-$('.capture').onsubmit=e=>{e.preventDefault();if(!Q.value.trim())return;change(()=>{let t=add(Q.value.trim(),destination);if(view==='Focus')state.focus.unshift(t.id);if(view==='Someday')t.later=true;Q.value=''},['Completed','Forgotten','Search'].includes(view)?'Added to '+esc(name(destination)):'Task added');Q.focus()}
+$('.capture').onsubmit=e=>{e.preventDefault();if(!Q.value.trim())return;change(()=>{let t=add(Q.value.trim(),destination);if(view==='Focus')state.focus.unshift(t.id);if(view==='Someday')t.later=true;Q.value=''},['Completed','Forgotten','Search','Spaces'].includes(view)?'Added to '+esc(name(destination)):'Task added');Q.focus()}
 function form(title,html,cb,label='Save'){popup('<h2>'+esc(title)+'</h2><form>'+html+'<div class=end><button type=button onclick="D.close()">Cancel</button><button class=primary>'+label+'</button></div></form>');$('dialog form').onsubmit=e=>{e.preventDefault();let val=$('dialog input').value.trim();if(val)cb(val)};$('dialog input').focus()}
 function searchBox(){form('Search','<input placeholder="Search tasks and notes" required>',v=>{query=v;go('Search')},'Search')}
 function sub(id){let t=get(id);form('Add subtask','<p>'+esc(t.title)+'</p><input placeholder="Next step…" required>',v=>{change(()=>{add(v,'',id);setFold(t,false)},'Subtask added');if(view==='Completed'||view==='Forgotten')go(t.later?'Someday':t.s)},'Add')}
