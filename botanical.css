@@ -47,3 +47,10 @@ section .row{min-height:75px;padding:11px 6px;gap:1px}
 #toast{bottom:calc(145px + env(safe-area-inset-bottom) + var(--lift,0px));max-width:95%;white-space:normal}
 @media(max-width:360px){.row .title{font-size:16px}.hero h1{font-size:33px}.hero .art{height:62px}.row .star,.row .more{width:27px}}
 }
+dialog{max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+.cloud p{color:#605649;font-size:14px;line-height:1.45}
+.cloud input{margin-bottom:10px;padding:10px}
+.cloud button{min-height:42px}
+.cloud button:disabled{opacity:.55}
+#cloudState{font-weight:600;color:#85402b}
+#menu.warn::after{content:"";width:7px;height:7px;border-radius:50%;background:#bd502b;position:absolute;transform:translate(10px,-8px)}
