@@ -42,7 +42,60 @@ const cloud=(()=>{
   const last=$('#cloudDate')
   if(last)last.textContent=cfg?.last?'Last backup · '+when(cfg.last):''
   D.querySelectorAll('[data-action]').forEach(b=>b.disabled=busy)
-  $('#menu')?.classList.toggle('warn',!!cfg&&/failed|check|expired|changed|denied|unavailable|stopped/i.test(msg))
+  if(cfg&&/failed|check the private|expired|changed|denied|unavailable|stopped|too large|offline|could not be verified/i.test(msg))localStorage.setItem(problemKey,msg)
+  if(!cfg||/Backed up successfully|Backup verified|^Restored\./.test(msg))localStorage.removeItem(problemKey)
+  health()
+ }
+ const expiryKey='little-backup-expiry',problemKey='little-backup-warning'
+ function health(){
+  const expires=localStorage.getItem(expiryKey)
+  let msg=cfg?localStorage.getItem(problemKey)||'':''
+  if(cfg&&expires){
+   const left=Math.ceil((new Date(expires+'T00:00:00')-Date.now())/86400000)
+   if(left<=7)msg+=(msg?' ':'')+(left<=0?'Check your GitHub token expiry.':'Renew your GitHub token by '+expires+'.')
+  }
+  const box=$('#backupAlert')
+  if(box){box.textContent=msg;box.hidden=!msg}
+  for(const e of document.querySelectorAll('#menu,#health,#tabs button:last-child')){
+   e.classList.toggle('warn',!!msg)
+   e.title=msg||''
+  }
+ }
+ function setExpiry(date){
+  if(date)localStorage.setItem(expiryKey,date)
+  else localStorage.removeItem(expiryKey)
+  health()
+ }
+ async function historyPage(page=1){
+  const token=await openBox(cfg.device,cfg.secret)
+  await check(token)
+  const entries=await request(token,'/commits?path=little-by-little.json&per_page=12&page='+page)
+  const box=$('#history')
+  if(!box)return
+  box.innerHTML='<p>Select a version to review before restoring it.</p>'
+  for(const entry of entries){
+   if(!/^[a-f0-9]{40}$/.test(entry.sha))continue
+   const button=document.createElement('button')
+   button.className='restoreSpace'
+   button.textContent=when(entry.commit.committer.date)
+   button.onclick=()=>run(async()=>{
+    const token=await openBox(cfg.device,cfg.secret)
+    const version=await read(token,entry.sha)
+    if(!version||version.salt!==cfg.salt)fail('This version uses a different backup key or is unavailable.')
+    const data=parse(await openBox(cfg.k,version))
+    if(!confirm('Restore '+data.items.length+' tasks and subtasks from '+when(version.saved)+'? The current list will be saved on this device. A new GitHub version will be queued.'))return status('Restore cancelled.')
+    snapshot(JSON.stringify(state),true)
+    change(()=>state=data,'Earlier list restored')
+    go('Focus');schedule(1000);status('Earlier list restored. Checking backup…')
+   })
+   box.append(button)
+  }
+  if(!entries.length)box.append('No more versions.')
+  for(const [label,n] of [['Newer',page-1],['Older',page+1]]){
+   if(n<1||n>page&&entries.length<12)continue
+   const b=document.createElement('button');b.textContent=label;b.onclick=()=>run(()=>historyPage(n));box.append(b)
+  }
+  status('Backup history')
  }
  async function request(token,path='',body=null,optional=false){
   const res=await fetch(api+path,{method:body?'PUT':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(25000)})
@@ -56,9 +109,9 @@ const cloud=(()=>{
   const r=await request(token)
   if(r.private!==true||r.full_name?.toLowerCase()!==repo.toLowerCase())fail('Backup stopped. A matching private repository is required.')
  }
- async function read(token){
+ async function read(token,ref){
   await check(token)
-  const f=await request(token,file,null,true)
+  const f=await request(token,file+(ref?'?ref='+ref:''),null,true)
   if(!f)return null
   try{
    const o=JSON.parse(dec.decode(bytes(f.content)))
@@ -86,7 +139,8 @@ const cloud=(()=>{
  }
  async function upload(manual){
   const text=localStorage.getItem(key)
-  if(!text||!parse(text).items.length)return status('Waiting for tasks. An empty list never replaces a backup.')
+  const listData=text&&parse(text)
+  if(!listData||!listData.items.length&&!listData.templates?.length&&!listData.trash?.length)return status('Waiting for tasks. An empty list never replaces a backup.')
   const hash=await digest(text)
   if(hash===cfg.hash&&!manual)return status('No pending changes on this device.')
   const token=await openBox(cfg.device,cfg.secret)
@@ -114,13 +168,13 @@ const cloud=(()=>{
   const text=await openBox(k,remote),data=parse(text)
   if(!confirm('Restore '+data.items.length+' tasks and subtasks from '+when(remote.saved)+'? This replaces the current list on this device.'))return false
   const hash=await digest(text)
-  if(all().length)localStorage.setItem(key+'-before-restore',JSON.stringify(state))
+  snapshot(JSON.stringify(state),true);if(all().length)localStorage.setItem(key+'-before-restore',JSON.stringify(state))
   localStorage.setItem(key,text);state=data;backup=null;go('Focus')
   await remember({...cfg,k,salt:remote.salt,sha:remote.sha,hash,last:remote.saved})
   status('Restored.');return true
  }
  async function connect(){
-  const token=$('#pat').value.trim(),pass=$('#phrase').value
+  const token=$('#pat').value.trim(),pass=$('#phrase').value,expiry=$('#expiry').value
   if(!token.startsWith('github_pat_'))fail('Use a fine-grained token limited to the private backup repository.')
   if(pass.length<14||pass!==$('#repeat').value)fail('Use a matching backup passphrase of at least 14 characters.')
   const remote=await read(token),salt=remote?.salt||b64(random(16)),k=await derive(pass,salt)
@@ -132,43 +186,50 @@ const cloud=(()=>{
     if(!confirm('A backup already exists. Review and restore it now? Cancel leaves both lists unchanged and stops setup.'))return status('Setup cancelled.')
     const old=cfg;cfg=next
     try{if(!await restoreRemote(remote,k)){cfg=old;return status('Setup cancelled.')}}catch(e){cfg=old;throw e}
-    return
+    setExpiry(expiry);return
    }
    next.hash=await digest(text)
   }
-  await remember(next);show();await upload(true)
+  await remember(next);setExpiry(expiry);show();await upload(true)
  }
  function show(setup=false){
   popup(`<div class="cloud"><h2>GitHub backup</h2>
-  <p id="cloudDate"></p><p role="status" id="cloudState"></p>
+  <p id="backupAlert"></p><p id="cloudDate"></p><p role="status" id="cloudState"></p>
   ${cfg&&!setup?`<p>Changes are backed up automatically while the app is open and online. Keep your backup passphrase for recovery.</p>
   <button class=primary data-action="send">Back up now</button><button data-action="restore">Restore from GitHub</button>
+  <button data-action="history">Backup history</button><div id="history"></div>
+  <label>Token expiry · reminder 7 days before<input type=date id="expiry" value="${esc(localStorage.getItem(expiryKey)||'')}"></label>
+  <p>Enter the expiry date shown in GitHub. Reminders appear in the app.</p>
   <button data-action="replace">Renew token</button><button data-action="off" class=danger>Disconnect</button>`:
   `<p>Use a private <b>Little-by-Little-Data</b> repository under ampsawkmie. Grant a fine-grained token access only to that repository, with Contents read and write.</p>
   <p>This device remembers the token and encryption key. Save your unique backup passphrase in a password manager. Without it, you cannot recover an encrypted backup on a new phone.</p>
   <label>Fine-grained GitHub token<input id=pat type=password autocomplete=off></label>
+  <label>Token expiry for reminders (optional)<input id="expiry" type=date></label>
   <label>Backup passphrase (14+ characters)<input id=phrase type=password autocomplete=new-password></label>
   <label>Repeat passphrase<input id=repeat type=password autocomplete=new-password></label>
   <button class=primary data-action="connect">Connect and back up</button>`}
   <button onclick="settings()">Back</button></div>`)
+  if(cfg&&!setup)$('#expiry').onchange=e=>setExpiry(e.target.value)
   status(notice)
   D.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
    const op=b.dataset.action
    if(op==='replace')return show(true)
    run(async()=>{
     if(op==='connect')await connect()
+    if(op==='history')await historyPage()
     if(op==='send')await upload(true)
     if(op==='restore'&&!await restoreRemote(await read(await openBox(cfg.device,cfg.secret)),cfg.k))status('Restore cancelled.')
     if(op==='off'){
      if(!confirm('Stop backups and remove credentials from this device? Your GitHub backup stays intact.'))return status('Still connected.')
-     clearTimeout(job);await remember(null);status('Disconnected. Revoke the token in GitHub if no longer needed.');show()
+     clearTimeout(job);await remember(null);setExpiry('');status('Disconnected. Revoke the token in GitHub if no longer needed.');show()
     }
    })
   })
  }
  function settingsStatus(){return loaded?(cfg?'GitHub backup · '+(notice||'Connected'):'Set up GitHub backup'):'GitHub backup'}
- store().then(v=>{cfg=v;loaded=true;schedule(1000)}).catch(()=>status('Device storage unavailable. Use file export.'))
+ store().then(v=>{cfg=v;loaded=true;health();schedule(1000)}).catch(()=>status('Device storage unavailable. Use file export.'))
  addEventListener('online',()=>schedule(500))
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(500);else if(cfg&&!busy)schedule(0)})
- return {show,schedule,settingsStatus}
+ setInterval(health,3600000)
+ return {show,schedule,settingsStatus,health}
 })()
