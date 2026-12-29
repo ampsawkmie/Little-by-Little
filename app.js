@@ -64,6 +64,7 @@ function renderFoldControl(arr){
 function render(){
  if(!['Focus','All','Spaces','Inbox','Trash','Templates','Archive','Someday','Completed','Forgotten','Search'].includes(view)&&(!state.spaces[view]||archived(view)))view='All'
  if(destination!=='Inbox'&&(!state.spaces[destination]||archived(destination)))destination='Inbox'
+ L.classList.toggle('compactInbox',view==='Inbox')
  drawPlant()
  document.body.classList.toggle('quietPage',['Trash','Archive','Templates'].includes(view))
 $('aside').innerHTML=`<header><svg viewBox="0 0 34 34" fill="#cb6041"><path d="M15 30Q-1 28 2 11Q17 13 15 30M18 23Q14 6 30 2Q33 17 18 23M18 31Q21 21 33 21Q32 32 18 31"/></svg>Little by Little</header>
@@ -99,7 +100,7 @@ return `<div class=group><div data-id="${id}" class="row ${child?'child':''} ${t
 ${view==='Completed'?'':`<button class=handle aria-label="Reorder" title="Drag to reorder or use arrow keys">${icon('drag')}</button>`}
 <button class=check aria-label="${t.done?'Reopen':k.length?'Show remaining steps':'Complete'}" onclick="finish(this,'${id}')">${t.done?icon('check'):''}</button>
 <div class=middle><button class=title onclick="${fn('edit')}">${esc(t.title)}</button>
-<div class=meta>${child?'':'<span class=tag style="--tone:'+tone(s)+'">'+dot(s)+esc(name(s))+'</span>'}${t.p&&!child?` › <button onclick="parentBox('${t.p}')">${esc(root(t).title)}</button>`:''}
+<div class=meta>${child||view==='Inbox'?'':'<span class=tag style="--tone:'+tone(s)+'">'+dot(s)+esc(name(s))+'</span>'}${t.p&&!child?` › <button onclick="parentBox('${t.p}')">${esc(root(t).title)}</button>`:''}
 ${view==='Focus'&&!child?`<button class=oneLink onclick="one('${id}')">${icon('one')}One Thing</button>`:''}
 ${t.later&&view!=='Someday'?'<span>Someday</span>':''}
 ${t.note?`<button title="Notes" onclick="${fn('edit')}">${icon('note')}</button>`:''}
