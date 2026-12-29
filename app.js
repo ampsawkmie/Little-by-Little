@@ -39,10 +39,11 @@ function closedSpaces(){return available().filter(id=>state.closed?.[id]===true)
 function spaceLinks(){
  const closed=closedSpaces()
  return available().filter(id=>!closed.includes(id)).map(id=>
- `<div class=spaceLink>${nav(id)}<button class=closeSpace title="Close ${esc(name(id))} in the list" aria-label="Close ${esc(name(id))} space" onclick="hideSpace('${id}')">×</button></div>`).join('')+
+ `<div class=spaceLink>${nav(id)}</div>`).join('')+
  (closed.length?`<button class=closedLink onclick="reopenBox()">Closed spaces <small>${closed.length}</small></button>`:'')
 }
 function hideSpace(id){
+ if(!state.spaces[id]||!confirm('Hide “'+name(id)+'” from Spaces?\n\nIts tasks will stay in this space. Reopen it from Spaces → Closed spaces.'))return
  if(view===id){view='All';destination='Inbox'}
  change(()=>{(state.closed??={})[id]=true},'Space hidden')
 }
@@ -153,7 +154,18 @@ form('Task details',`<label>Task<input required value="${esc(t.title)}"></label>
 ${t.p?'':`<button type=button onclick="sub('${id}')">＋ Subtask</button><button type=button onclick="later('${id}')">${a.later?'Restore':'Someday'}</button>`}`,v=>change(()=>{t.title=v;t.note=$('textarea').value;if(!t.p)t.s=$('dialog select').value;t.updated=Date.now()},'Saved'))}
 function later(id){let a=get(id);change(()=>{a.later=!a.later;a.updated=Date.now();kids(a).forEach(x=>x.updated=a.updated)},a.later?'Restored':'Moved to Someday')}
 
-function dropSpace(){if(confirm('Remove space and move its tasks to Inbox?')){change(()=>{all().forEach(x=>{if(x.s===view)x.s='Inbox'});delete state.spaces[view]},'Space removed');go('Inbox')}}
+function dropSpace(){
+ const id=view
+ if(!state.spaces[id]||!confirm('Remove “'+name(id)+'” and move all its tasks to Inbox?\n\nThe space itself will be deleted.'))return
+ change(()=>{
+  all().forEach(x=>{if(x.s===id)x.s='Inbox'})
+  delete state.spaces[id]
+  if(state.closed)delete state.closed[id]
+  if(state.styles)delete state.styles[id]
+  view=destination='Inbox'
+ },'Space removed')
+ go('Inbox')
+}
 function settings(){document.body.classList.remove("open");popup(`<h2>Settings</h2><label>Show forgotten tasks after<select onchange="state.days=+this.value;save();render()">${[7,14,30,60,90].map(n=>'<option '+(n===state.days?'selected':'')+' value='+n+'>'+n+' days</option>').join('')}</select></label><button onclick="appearance()">Appearance</button><button onclick="snapshotsBox()">Local recovery</button><p>Tasks are saved on this device.</p><button class="primary" onclick="cloud.show()">${esc(cloud.settingsStatus())}</button><p>File backups are unencrypted.</p>${localStorage.getItem(key+'-before-restore')?'<button onclick="recoverPrevious()">Recover pre-restore list</button>':''}<button onclick="exportData()">Export backup</button><button onclick="$('#file').click()">Restore backup</button><input hidden style="display:none" id=file type=file accept=".json" onchange="restore(this)">${all().some(t=>t.sample)?'<button class=danger onclick="clearSamples()">Remove sample tasks</button>':''}<div class=end><button class=primary onclick="D.close()">Done</button></div>`)}
 function clearSamples(){if(confirm('Remove all sample tasks, including changes to them? New subtasks will move to Inbox.'))change(()=>{state.items=all().filter(t=>!t.sample);for(let t of all())if(t.p&&!get(t.p)){t.p='';t.s='Inbox'}state.focus=state.focus.filter(get)},'Samples removed')}
 function exportData(){let a=document.createElement('a');a.download='Little-by-Little.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.click()}
