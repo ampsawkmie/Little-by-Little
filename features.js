@@ -207,6 +207,7 @@ function recoverItem(id){
 }
 function archiveSpace(){
  const s=view
+ if(!state.spaces[s]||!confirm('Archive “'+name(s)+'”?\n\nIts tasks will disappear from active lists until you restore the space from Archived Spaces.'))return
  change(()=>{(state.archived??={})[s]=true;view='Spaces';destination='Inbox'},'Space archived')
 }
 function unarchive(s){
@@ -234,6 +235,7 @@ function spaceBox(id){
  form(id?'Edit space':'New space',`<label>Name<input maxlength=32 required placeholder="Space name" value="${id?esc(name(id)):''}"></label>
  <fieldset><legend>Colour</legend><div class=swatches><button type=button data-color="" aria-pressed="${!id}">Auto</button>${palette.map((c,i)=>`<button type=button aria-label="${['Clay','Sage','Violet','Ochre','Blue','Rose','Teal','Walnut'][i]}" data-color="${i}" aria-pressed="${style.color===i}"><i style="background:${c}"></i></button>`).join('')}</div></fieldset>
  <fieldset><legend>Icon</legend><div class=swatches><button type=button data-symbol="" aria-pressed="${!id}">Auto</button>${Object.keys(symbols).map(k=>`<button type=button data-symbol="${k}" aria-label="${k}" aria-pressed="${style.symbol===k}">${icon(k)}</button>`).join('')}</div></fieldset>
+ ${id&&!state.closed?.[id]?'<button type=button onclick="hideSpace(view)">Hide from Spaces</button>':''}
  ${id?'<button type=button class=danger onclick="dropSpace()">Remove space</button>':''}`,v=>{
   const s=id||uid(),auto=autoStyle(v,Object.keys(state.spaces).length)
   const color=$('[data-color][aria-pressed=true]').dataset.color,symbol=$('[data-symbol][aria-pressed=true]').dataset.symbol
