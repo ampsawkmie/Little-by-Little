@@ -37,7 +37,12 @@ section.compactInbox>.group{border-radius:12px;margin-bottom:5px;box-shadow:none
 section.compactInbox .row{min-height:54px;padding-block:5px}
 section.compactInbox .meta:not(:has(*)){display:none}
 section.compactInbox .title{font-size:16px;line-height:1.35}
-</style><link rel=stylesheet href="botanical.css?v=7"><link rel=stylesheet href="experience.css?v=7">
+
+section .row.lifting{background:var(--soft);border-radius:12px;cursor:grabbing}
+section .row.insertAbove{box-shadow:0 -3px var(--highlight)}
+section .row.insertBelow{box-shadow:0 3px var(--highlight)}
+.dragPreview{position:fixed;z-index:1000;pointer-events:none;background:var(--surface);border:1px solid var(--highlight);border-radius:12px;padding:12px 16px;box-shadow:0 8px 22px #24160630;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+</style><link rel=stylesheet href="botanical.css?v=8"><link rel=stylesheet href="experience.css?v=8">
 <aside></aside><div id=shade onclick="document.body.classList.remove('open')"></div><main><article><div class=mobile><strong id=brand></strong><button id=find onclick="searchBox()" aria-label=Search></button><button id=menu aria-label="Open navigation"></button></div><div class=hero><h1></h1><span class=count></span>
 <svg class=art viewBox="0 0 136 105" aria-hidden="true">
 <defs>
@@ -52,4 +57,4 @@ section.compactInbox .title{font-size:16px;line-height:1.35}
 <use href="#leaf" transform="translate(67 44) rotate(-99) scale(.86)"/>
 <g fill="url(#berry)" stroke="#a68950" stroke-width=".7"><circle cx="87" cy="14" r="4"/><circle cx="98" cy="7" r="4.6"/><circle cx="109" cy="12" r="4.4"/><circle cx="122" cy="10" r="3.5"/></g></svg></div>
 <div class=dock><form class=capture><button type=submit aria-label="Add task" class=primary>+</button><input id=quick placeholder="Add a task…" autocomplete=off aria-label="New task"><button type=button id=dest></button></form><nav id=tabs></nav></div><div class=tools><button id=foldAll hidden></button></div><section></section></article></main><dialog></dialog><div id=toast hidden></div>
-<script src="features.js?v=7"></script><script src="app.js?v=7"></script><script src="backup.js?v=7"></script></html>
+<script src="features.js?v=8"></script><script src="app.js?v=8"></script><script src="backup.js?v=8"></script></html>
