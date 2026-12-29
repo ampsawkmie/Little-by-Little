@@ -127,8 +127,38 @@ function actions(id){
 }
 function moveTask(id){
  const t=get(id)
- popup('<h2>Move task</h2>'+(t.p?'<p>Moving this step makes it a standalone task.</p>':'')+'<select aria-label="Destination">'+opts(space(t))+'</select><div class=end><button onclick="D.close()">Cancel</button><button class=primary id=move>Move</button></div>')
- $('#move').onclick=()=>change(()=>{let parent=get(t.p);t.p='';t.s=$('dialog select').value;t.updated=Date.now();t.later=false;if(parent)sync(parent)},'Moved')
+ if(!t)return
+ popup(`<h2>Move task</h2>
+ <label>Destination<select id=moveSpace>${opts(space(t))}</select></label>
+ <label>Move as<select id=moveParent></select></label>
+ <p id=moveHint></p>
+ <div class=end><button onclick="D.close()">Cancel</button><button class=primary id=move>Move</button></div>`)
+ const dest=$('#moveSpace'),parent=$('#moveParent'),hint=$('#moveHint')
+ function refresh(){
+  const grouped=kids(t).length>0
+  const targets=grouped?[]:list(dest.value).filter(x=>x.id!==id)
+  parent.innerHTML='<option value="">Standalone task</option>'+(targets.length?
+   '<optgroup label="Subtask of">'+targets.map(x=>'<option value="'+esc(x.id)+'">Subtask of '+esc(x.title)+'</option>').join('')+'</optgroup>':'')
+  parent.disabled=!targets.length
+  hint.textContent=grouped?'This task already has subtasks. They’ll move with it.':
+   !targets.length?'No other active tasks here. Choose another destination to move this as a subtask.':''
+  hint.hidden=!hint.textContent
+ }
+ dest.onchange=refresh
+ refresh()
+ $('#move').onclick=()=>{
+  const old=get(t.p),next=get(parent.value),s=dest.value
+  if(parent.value&&(!next||next===t||kids(t).length||!list(s).includes(next)))return refresh()
+  change(()=>{
+   t.p=next?.id||''
+   t.s=s
+   t.updated=Date.now()
+   t.later=false
+   kids(t).forEach(child=>child.s=s)
+   if(old&&old!==next)sync(old)
+   if(next){sync(next);next.fold=false}
+  },next?'Moved as subtask':'Moved')
+ }
 }
 function one(id){
  const t=get(id);if(!t)return
