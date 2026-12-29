@@ -179,9 +179,21 @@ function recoverPrevious(){
  if(validList(prev)&&confirm('Replace this list with the local copy from before the GitHub restore?')){change(()=>state=prev,'Recovered');go('Focus')}
 }
 async function restore(el){if(!el.files.length)return;try{let o=JSON.parse(await el.files[0].text());if(!validList(o))throw Error();if(confirm('Replace this list with the backup?')){snapshot(JSON.stringify(state),true);change(()=>state=o,'Restored');go('Focus')}}catch{alert('Unable to read this backup.')}}
-function reorder(a,b){if(!a||!b||a===b)return;let focus=view==='Focus'&&!a.matches('.child'),x=get(a.dataset.id),y=get(b.dataset.id);if(!focus&&x.p!==y.p||a.matches('.child')!==b.matches('.child'))return
-change(()=>{let arr=focus?state.focus:all(),i=arr.indexOf(focus?x.id:x),j=arr.indexOf(focus?y.id:y);arr.splice(j,0,arr.splice(i,1)[0])},'Reordered')}
-L.onpointerdown=e=>{let h=e.target.closest('.handle');if(!h)return;let a=h.closest('.row'),b;h.setPointerCapture(e.pointerId);h.onpointermove=m=>{b?.classList.remove('drop');b=document.elementFromPoint(m.clientX,m.clientY)?.closest('.row');if(b&&a!==b)b.classList.add('drop')};h.onpointerup=()=>{h.onpointermove=null;b?.classList.remove('drop');reorder(a,b)}}
+function canReorder(a,b){
+ if(!a||!b||a===b||!L.contains(a)||!L.contains(b)||a.matches('.child')!==b.matches('.child'))return false
+ const x=get(a.dataset.id),y=get(b.dataset.id)
+ if(!x||!y||x===y)return false
+ if(view==='Focus'&&!a.matches('.child'))return pinned(x)&&pinned(y)
+ return (x.p||'')===(y.p||'')
+}
+function reorder(a,b){
+ if(!canReorder(a,b))return
+ const focus=view==='Focus'&&!a.matches('.child'),arr=focus?state.focus:all()
+ const index=row=>arr.indexOf(focus?row.dataset.id:get(row.dataset.id))
+ const i=index(a),j=index(b)
+ if(i<0||j<0)return
+ change(()=>arr.splice(j,0,arr.splice(i,1)[0]),'Reordered')
+}
 L.onkeydown=e=>{if(!e.target.closest('.handle')||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();let a=e.target.closest('.row'),rows=[...L.querySelectorAll('.row')].filter(b=>b.parentNode.parentNode===a.parentNode.parentNode);reorder(a,rows[rows.indexOf(a)+(e.key==='ArrowUp'?-1:1)]);L.querySelector('[data-id="'+a.dataset.id+'"] .handle')?.focus()}
 $('#menu').onclick=()=>document.body.classList.add('open')
 document.onkeydown=e=>{if(D.open)return;if(e.key==='Escape')document.body.classList.remove('open');if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();searchBox()}if(e.target.matches('input,select,textarea'))return;if(e.key==='n'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();go('Inbox');Q.focus()}if((e.metaKey||e.ctrlKey)&&e.key==='z')undo()}
