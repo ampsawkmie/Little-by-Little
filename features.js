@@ -338,30 +338,127 @@ function drawPlant(){
  plant.innerHTML=designs[view]?defs+designs[view]:olive
 }
 function touchRows(){
- let start,hold,ignore=0
- const stop=()=>{clearTimeout(hold);if(start)start.row.style.transform='';start=null}
- L.addEventListener('pointerdown',e=>{
-  stop()
+ let press,timer,frame,ignore=0
+ function clear(){
+  clearTimeout(timer);cancelAnimationFrame(frame)
+  if(!press)return
+  const {row,target,ghost}=press
+  row.style.transform=''
+  row.classList.remove('lifting')
+  target?.classList.remove('insertAbove','insertBelow')
+  ghost?.remove()
+  press=null
+ }
+ function cancel(){
+  if(press?.held)ignore=Date.now()+400
+  clear()
+ }
+ function lift(){
+  if(!press||!press.row.isConnected)return clear()
+  press.held=true
+  press.row.classList.add('lifting')
+ }
+ function begin(e,p,touch){
+  clear()
   const row=e.target.closest('.row')
-  if(!row||e.button!==0||e.target.closest('.handle,.check,.more,.star,input,.meta'))return
-  start={row,x:e.clientX,y:e.clientY,id:row.dataset.id}
-  hold=setTimeout(()=>{if(start){const id=start.id;stop();ignore=Date.now()+600;actions(id)}},540)
- })
- L.addEventListener('contextmenu',e=>{if(e.target.closest('.row')){e.preventDefault();stop();actions(e.target.closest('.row').dataset.id)}})
- L.addEventListener('pointermove',e=>{
-  if(!start)return
-  const x=e.clientX-start.x,y=e.clientY-start.y
-  if(Math.abs(y)>Math.abs(x)&&Math.abs(y)>8)return stop()
-  if(Math.abs(x)>8){clearTimeout(hold);start.row.style.transform='translateX('+Math.max(-72,Math.min(x,72))+'px)'}
- })
- L.addEventListener('pointercancel',stop)
- document.addEventListener('pointerup',e=>{
-  if(!start)return
-  const {row,x,id}=start,dx=e.clientX-x;stop()
-  if(Math.abs(dx)<56)return
+  if(!row||e.target.closest('.check,.more,.star,input,.meta'))return
+  const handle=!!e.target.closest('.handle')
+  press={row,id:row.dataset.id,x:p.clientX,y:p.clientY,touch,handle,pointer:e.pointerId}
+  if(handle)lift()
+  else timer=setTimeout(lift,420)
+ }
+ function locate(){
+  const s=press
+  s.target?.classList.remove('insertAbove','insertBelow')
+  s.target=null
+  const el=document.elementFromPoint(s.cx,s.cy)
+  if(!el||!L.contains(el))return
+  let group=el.closest('.group')
+  const container=s.row.parentElement.parentElement
+  while(group&&group.parentElement!==container)group=group.parentElement.closest('.group')
+  const b=group?.firstElementChild
+  if(!b?.matches('.row')||b===s.row||!canReorder(s.row,b))return
+  s.target=b
+  b.classList.add(s.row.compareDocumentPosition(b)&4?'insertBelow':'insertAbove')
+ }
+ function scrollEdge(){
+  const s=press
+  if(!s?.ghost||!s.row.isConnected)return cancel()
+  const bottom=Math.min(innerHeight,$('#tabs').getBoundingClientRect().top||innerHeight)
+  const dy=s.cy<65?-8:s.cy>bottom-60?8:0
+  if(dy){window.scrollBy(0,dy);locate()}
+  frame=requestAnimationFrame(scrollEdge)
+ }
+ function move(e,p){
+  const s=press,dx=p.clientX-s.x,dy=p.clientY-s.y
+  if(!s.held){
+   if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8)return clear()
+   if(Math.abs(dx)>8){
+    clearTimeout(timer)
+    s.row.style.transform='translateX('+Math.max(-72,Math.min(dx,72))+'px)'
+   }
+   return
+  }
+  if(e.cancelable)e.preventDefault()
+  if(!s.ghost&&Math.hypot(dx,dy)<6)return
+  if(!s.ghost){
+   const rect=s.row.getBoundingClientRect()
+   s.ghost=document.createElement('div')
+   s.ghost.className='dragPreview'
+   s.ghost.setAttribute('aria-hidden','true')
+   s.ghost.textContent=s.row.querySelector('.title').textContent
+   s.ghost.style.left=rect.left+'px'
+   s.ghost.style.width=rect.width+'px'
+   document.body.append(s.ghost)
+   frame=requestAnimationFrame(scrollEdge)
+  }
+  s.cx=p.clientX;s.cy=p.clientY
+  s.ghost.style.top=Math.max(0,s.cy-64)+'px'
+  locate()
+ }
+ function end(e,p){
+  const s=press
+  if(!s.row.isConnected)return cancel()
+  const dx=p.clientX-s.x
+  if(s.ghost){s.cx=p.clientX;s.cy=p.clientY;locate()}
+  clear()
+  if(!s.held&&Math.abs(dx)<56)return
+  if(e.cancelable)e.preventDefault()
   ignore=Date.now()+400
-  if(dx>0){if(!get(id).done)finish(row.querySelector('.check'),id)}
-  else actions(id)
+  if(s.ghost)return reorder(s.row,s.target)
+  if(s.handle)return
+  if(s.held||dx<0)actions(s.id)
+  else if(!get(s.id).done)finish(s.row.querySelector('.check'),s.id)
+ }
+ // Touch events let a quick vertical pan scroll natively until a hold takes effect.
+ L.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1)return cancel()
+  begin(e,e.touches[0],true)
+ },{passive:true})
+ L.addEventListener('touchmove',e=>{
+  if(!press?.touch)return
+  if(e.touches.length!==1||!e.cancelable)return cancel()
+  move(e,e.touches[0])
+ },{passive:false})
+ L.addEventListener('touchend',e=>{if(press?.touch)end(e,e.changedTouches[0])},{passive:false})
+ L.addEventListener('touchcancel',cancel)
+ L.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'&&e.button===0)begin(e,e,false)
+ })
+ document.addEventListener('pointermove',e=>{
+  if(press&&!press.touch&&press.pointer===e.pointerId)move(e,e)
+ })
+ document.addEventListener('pointerup',e=>{
+  if(press&&!press.touch&&press.pointer===e.pointerId)end(e,e)
+ })
+ document.addEventListener('pointercancel',()=>{if(!press?.touch)cancel()})
+ window.addEventListener('blur',cancel)
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()})
+ L.addEventListener('contextmenu',e=>{
+  const row=e.target.closest('.row')
+  if(!row)return
+  e.preventDefault()
+  if(!press&&e.pointerType!=='touch'&&Date.now()>=ignore)actions(row.dataset.id)
  })
  L.addEventListener('click',e=>{if(Date.now()<ignore){e.preventDefault();e.stopPropagation()}},true)
 }
