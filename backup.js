@@ -81,8 +81,9 @@ const cloud=(()=>{
    button.onclick=()=>run(async()=>{
     const token=await openBox(cfg.device,cfg.secret)
     const version=await read(token,entry.sha)
-    if(!version||version.salt!==cfg.salt)fail('This version uses a different backup key or is unavailable.')
-    const data=parse(await openBox(cfg.k,version))
+    const historyKey=version?.salt===cfg.salt?cfg.k:cfg.historyKeys?.find(item=>item.salt===version?.salt)?.k
+    if(!historyKey)fail('This device lacks the key for this earlier version.')
+    const data=parse(await openBox(historyKey,version))
     if(!confirm('Restore '+data.items.length+' tasks and subtasks from '+when(version.saved)+'? The current list will be saved on this device. A new GitHub version will be queued.'))return status('Restore cancelled.')
     snapshot(JSON.stringify(state),true)
     change(()=>state=data,'Earlier list restored')
@@ -127,7 +128,13 @@ const cloud=(()=>{
  async function run(fn){
   if(busy)return
   busy=true;status(navigator.onLine?'Checking GitHub…':'Offline. Changes stay on this device until you reconnect.')
-  try{await fn()}catch(e){
+  try{
+   if(cfg?.rotation && fn!==connect){
+    await finishRotation(await openBox(cfg.device,cfg.secret))
+    status('Passphrase changed and backup verified. Reconnect other devices with the new passphrase.')
+    schedule()
+   }else await fn()
+  }catch(e){
    status(!navigator.onLine?'Offline. Reopen online to retry.':e.safe?e.message:'Backup failed. Check your connection or device storage and try again.')
    if(cfg&&!e.safe)schedule(120000)
   }finally{busy=false;status(notice);if(pending){pending=false;schedule()}}
@@ -136,6 +143,81 @@ const cloud=(()=>{
   if(!cfg)return
   clearTimeout(job)
   job=setTimeout(()=>{if(busy){pending=true;return}run(()=>upload(false))},ms)
+ }
+ // Keep the staged key through interrupted writes. Only switch after reading
+ // the encrypted file back from the private repository.
+ async function finishRotation(token){
+  const remote=await read(token),{rotation,...prior}=cfg
+  if(remote && remote.salt===rotation.salt){
+   const text=await openBox(rotation.k,remote)
+   parse(text)
+   if(await digest(text)!==rotation.hash)fail('Backup changed during verification. Reconnect with your new passphrase to review it.')
+   await remember({...prior,...rotation,sha:remote.sha,last:remote.saved,
+    historyKeys:[...(prior.historyKeys||[]),{salt:prior.salt,k:prior.k}]})
+   return true
+  }
+  if(remote && remote.salt===prior.salt){
+   await openBox(prior.k,remote)
+   await remember(prior)
+  }
+  fail('Passphrase change could not be verified. Keep both passphrases and check the latest backup.')
+ }
+ async function passphrase(changeKey,pass,repeat,input){
+  if(!pass.trim())fail('Enter a passphrase.')
+  if(changeKey && (pass.trim().length<14||pass!==repeat))fail('Enter the same new passphrase twice, with at least 14 characters.')
+  const token=await openBox(cfg.device,cfg.secret)
+  const remote=await read(token)
+  if(!remote)fail('No backup found. Use Back up now first.')
+  if(!changeKey){
+   const text=await openBox(await derive(pass,remote.salt),remote)
+   parse(text)
+   return status(text===localStorage.getItem(key)?'Passphrase verified. The GitHub backup matches this list.':'Passphrase verified. The GitHub backup differs from this list.')
+  }
+  if(remote.sha!==cfg.sha||remote.salt!==cfg.salt)fail('Backup changed elsewhere. Review the latest copy before changing your passphrase.')
+  const text=await openBox(cfg.k,remote)
+  parse(text)
+  if(text!==localStorage.getItem(key))fail('This list differs from GitHub. Use Back up now and review any differences first.')
+  const salt=b64(random(16)),k=await derive(pass,salt),hash=await digest(text)
+  const payload={version:1,salt,saved:Date.now(),...await seal(k,text)}
+  const data=JSON.stringify(payload)
+  if(data.length>980000)fail('Backup too large. Export a local copy from Settings.')
+  if(await openBox(await derive(repeat,salt),payload)!==text)fail('New passphrase could not be verified.')
+  if(!D.open||$('#candidate')!==input||!confirm('Have you saved the new passphrase outside this device? Change the latest backup now? Older versions keep their original passphrases.'))return status('Change cancelled.')
+  await remember({...cfg,rotation:{k,salt,hash}})
+  await request(token,file,{message:'Update backup encryption',content:b64(enc.encode(data)),sha:remote.sha})
+  await finishRotation(token)
+  status('Passphrase changed and backup verified. Reconnect other devices with the new passphrase.')
+ }
+ function phraseDialog(changeKey){
+  const title=changeKey?'Change passphrase':'Verify passphrase'
+  popup(`<div class="cloud"><h2>${title}</h2>
+   <p>${changeKey?'Save your new passphrase in a password manager accessible from another device. You can change it here without the old one.':'Check whether your passphrase unlocks the latest GitHub backup. This check leaves your list and backup unchanged.'}</p>
+   ${changeKey?'<p>Only the latest backup will use the new passphrase. This device keeps access to older versions until you disconnect or clear its data. Other devices need the original passphrases for those versions.</p>':''}
+   <label>${changeKey?'New passphrase (14+ characters)':'Backup passphrase'}<input id="candidate" type="password" autocomplete="${changeKey?'new-password':'off'}"></label>
+   ${changeKey?'<label>Repeat new passphrase<input type="password" autocomplete="new-password" id="again"></label>':''}
+   <p role="status" id="cloudState"></p>
+   <button class="primary" data-action="submit">${title}</button>
+   <button data-action="back">Back</button></div>`)
+  const input=$('#candidate'),again=$('#again')
+  const clear=()=>{input.value='';if(again)again.value=''}
+  D.addEventListener('close',clear,{once:true})
+  $('[data-action="back"]').onclick=()=>{clear();show()}
+  $('[data-action="submit"]').onclick=()=>{
+   const pass=input.value,repeat=again?.value
+   clear()
+   return run(async()=>{
+    await passphrase(changeKey,pass,repeat,input)
+    if(input===$('#candidate')&&D.open && /^(Passphrase verified|Passphrase changed)/.test(notice)){
+     const message=notice
+     show()
+     const result=document.createElement('p')
+     result.setAttribute('role','status')
+     result.textContent=message
+     $('#cloudState').before(result)
+     status('')
+    }
+   })
+  }
  }
  async function upload(manual){
   const text=localStorage.getItem(key)
@@ -179,7 +261,7 @@ const cloud=(()=>{
   if(pass.length<14||pass!==$('#repeat').value)fail('Use a matching backup passphrase of at least 14 characters.')
   const remote=await read(token),salt=remote?.salt||b64(random(16)),k=await derive(pass,salt)
   const device=await sub.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-  const next={salt,k,device,secret:await seal(device,token),sha:remote?.sha||null,last:remote?.saved||0}
+  const next={historyKeys:cfg?.historyKeys||[],salt,k,device,secret:await seal(device,token),sha:remote?.sha||null,last:remote?.saved||0}
   if(remote){
    const text=await openBox(k,remote);parse(text)
    if(text!==localStorage.getItem(key)){
@@ -198,6 +280,7 @@ const cloud=(()=>{
   ${cfg&&!setup?`<p>Changes are backed up automatically while the app is open and online. Keep your backup passphrase for recovery.</p>
   <button class=primary data-action="send">Back up now</button><button data-action="restore">Restore from GitHub</button>
   <button data-action="history">Backup history</button><div id="history"></div>
+  <button data-action="verify">Verify passphrase</button><button data-action="rotate">Change passphrase</button>
   <label>Token expiry · reminder 7 days before<input type=date id="expiry" value="${esc(localStorage.getItem(expiryKey)||'')}"></label>
   <p>Enter the expiry date shown in GitHub. Reminders appear in the app.</p>
   <button data-action="replace">Renew token</button><button data-action="off" class=danger>Disconnect</button>`:
@@ -213,9 +296,10 @@ const cloud=(()=>{
   status(notice)
   D.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
    const op=b.dataset.action
+   if(op==='verify'||op==='rotate')return phraseDialog(op==='rotate')
    if(op==='replace')return show(true)
+   if(op==='connect')return run(connect)
    run(async()=>{
-    if(op==='connect')await connect()
     if(op==='history')await historyPage()
     if(op==='send')await upload(true)
     if(op==='restore'&&!await restoreRemote(await read(await openBox(cfg.device,cfg.secret)),cfg.k))status('Restore cancelled.')
